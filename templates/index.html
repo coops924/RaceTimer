@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Race Timer</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+<body>
+    <!-- Navigation Bar -->
+    <nav class="navbar navbar-expand-lg sticky-top">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <i class="bi bi-stopwatch-fill me-2"></i>
+                Freewheel Bike
+            </a>
+            <div class="d-flex gap-2">
+                <a href="/riders" class="btn btn-outline-light">
+                    <i class="bi bi-people me-1"></i>Riders
+                </a>
+                <a href="/admin" class="btn btn-outline-light">
+                    <i class="bi bi-gear me-1"></i>Admin
+                </a>
+                <button class="btn btn-outline-danger" onclick="logout()">
+                    <i class="bi bi-box-arrow-right me-1"></i>Logout
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Mobile Off-canvas Menu -->
+    <div class="offcanvas offcanvas-end" tabindex="-1" id="mobileMenu">
+        <div class="offcanvas-header">
+            <h5 class="offcanvas-title">Menu</h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+        </div>
+        <div class="offcanvas-body">
+            <div class="d-flex flex-column gap-3">
+                <span id="userEmailMobile" class="text-secondary"></span>
+                <button class="btn btn-outline-primary w-100" onclick="window.location.href='/riders'">
+                    <i class="bi bi-people-fill"></i> View Riders
+                </button>
+                <button class="btn btn-outline-primary w-100" onclick="window.location.href='/admin'">
+                    <i class="bi bi-gear-fill"></i> Admin
+                </button>
+                <button class="btn btn-outline-danger w-100" onclick="logout()">
+                    <i class="bi bi-box-arrow-right"></i> Logout
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="container mt-4">
+        <!-- Results Sections -->
+        <div id="results">
+            <div class="row g-4">
+                <!-- 17 & under Section -->
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title mb-0">
+                                <i class="bi bi-person-fill"></i>
+                                17 & under
+                            </h3>
+                        </div>
+                        <div class="card-body p-0">
+                            <div id="17under" class="rider-table"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Men's Section -->
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title mb-0">
+                                <i class="bi bi-person-fill"></i>
+                                Men's
+                            </h3>
+                        </div>
+                        <div class="card-body p-0">
+                            <div id="mens" class="rider-table"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Women's Section -->
+                <div class="col-12">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title mb-0">
+                                <i class="bi bi-person-fill"></i>
+                                Women's
+                            </h3>
+                        </div>
+                        <div class="card-body p-0">
+                            <div id="womens" class="rider-table"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Entry Fixed Bottom Bar -->
+    <div id="quickEntry" class="container-fluid fixed-bottom py-3" style="background-color: var(--surface-color); border-top: 2px solid var(--primary-color);">
+        <div class="row justify-content-center">
+            <div class="col-sm-6 col-lg-4">
+                <div class="input-group">
+                    <span class="input-group-text">
+                        <i class="bi bi-upc-scan"></i>
+                    </span>
+                    <input type="tel" 
+                           inputmode="numeric" 
+                           pattern="[0-9]*"
+                           maxlength="2"
+                           class="form-control form-control-lg" 
+                           id="quickLapNumber" 
+                           placeholder="Enter Rider Number (00-99)" 
+                           required>
+                    <button class="btn btn-outline-primary" type="button" id="voiceInputBtn" onclick="toggleVoiceInput()">
+                        <i class="bi bi-mic-fill"></i>
+                    </button>
+                </div>
+                <small id="voiceStatus" class="text-light mt-2 d-none">
+                    Listening... Say a two-digit number
+                </small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lap History Modal -->
+    <div class="modal fade" id="lapHistoryModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="bi bi-clock-history"></i>
+                        Lap History
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <select class="form-select" id="historyFilter">
+                            <option value="">All Records</option>
+                            <option value="current">My Records Only</option>
+                        </select>
+                    </div>
+                    <div id="lapHistoryContent"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let currentUserEmail = '';
+        const lapHistoryModal = new bootstrap.Modal(document.getElementById('lapHistoryModal'));
+
+        async function loadCurrentUser() {
+            try {
+                const response = await fetch('/api/current-user');
+                const data = await response.json();
+                currentUserEmail = data.email;
+                document.getElementById('userEmailDesktop').textContent = currentUserEmail;
+                document.getElementById('userEmailMobile').textContent = currentUserEmail;
+            } catch (error) {
+                console.error('Error loading user:', error);
+            }
+        }
+
+        async function logout() {
+            try {
+                await fetch('/logout', { method: 'POST' });
+                window.location.href = '/';
+            } catch (error) {
+                console.error('Error logging out:', error);
+            }
+        }
+
+        async function showLapHistory() {
+            const filter = document.getElementById('historyFilter').value;
+            try {
+                const url = filter === 'current' ? 
+                    `/api/lap-history?email=${encodeURIComponent(currentUserEmail)}` :
+                    '/api/lap-history';
+                
+                const response = await fetch(url);
+                const records = await response.json();
+                
+                const content = document.getElementById('lapHistoryContent');
+                if (records.length === 0) {
+                    content.innerHTML = '<p>No lap records found</p>';
+                    return;
+                }
+
+                content.innerHTML = `
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Rider</th>
+                                <th>Recorded By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${records.map(record => `
+                                <tr>
+                                    <td>${new Date(record.timestamp).toLocaleString('en-US', {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                        second: '2-digit',
+                                        hour12: false,
+                                        timeZone: 'America/Chicago'
+                                    })}</td>
+                                    <td>${record.rider_id}</td>
+                                    <td>${record.recorded_by}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                `;
+            } catch (error) {
+                console.error('Error loading lap history:', error);
+            }
+            
+            lapHistoryModal.show();
+        }
+
+        document.getElementById('historyFilter').addEventListener('change', showLapHistory);
+
+        // Add this to your existing initialization code
+        loadCurrentUser();
+
+        function createTable(riders) {
+            if (!riders.length) return '<p>No riders registered</p>';
+            
+            return `
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Position</th>
+                            <th>Number</th>
+                            <th>Name</th>
+                            <th>Laps</th>
+                            <th>Last Lap</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${riders.map((rider, index) => `
+                            <tr>
+                                <td>${index + 1}${getOrdinalSuffix(index + 1)}</td>
+                                <td>${rider.number}</td>
+                                <td>${rider.name || '-'}</td>
+                                <td>${rider.laps}</td>
+                                <td>${rider.last_lap_time ? new Date(rider.last_lap_time).toLocaleString('en-US', { 
+                                    hour: '2-digit', 
+                                    minute: '2-digit',
+                                    second: '2-digit',
+                                    hour12: false,
+                                    timeZone: 'America/Chicago'
+                                }) : '-'}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+
+        // Helper function to add ordinal suffixes (1st, 2nd, 3rd, etc.)
+        function getOrdinalSuffix(i) {
+            const j = i % 10,
+                  k = i % 100;
+            if (j == 1 && k != 11) {
+                return "st";
+            }
+            if (j == 2 && k != 12) {
+                return "nd";
+            }
+            if (j == 3 && k != 13) {
+                return "rd";
+            }
+            return "th";
+        }
+
+        async function updateResults() {
+            const categories = ['17 & under', "Men's", "Women's"];
+            const elementIds = {
+                '17 & under': '17under',
+                "Men's": 'mens',
+                "Women's": 'womens'
+            };
+            
+            for (const category of categories) {
+                const elementId = elementIds[category];
+                const response = await fetch(`/api/riders?category=${encodeURIComponent(category)}`);
+                const riders = await response.json();
+                
+                // Sort riders by laps (descending) and then by last lap time
+                riders.sort((a, b) => {
+                    // First sort by laps (descending)
+                    if (b.laps !== a.laps) {
+                        return b.laps - a.laps;
+                    }
+                    
+                    // If same number of laps, sort by last lap time
+                    // Handle cases where one or both riders might not have a last lap time
+                    if (!a.last_lap_time && !b.last_lap_time) return 0;
+                    if (!a.last_lap_time) return 1;
+                    if (!b.last_lap_time) return -1;
+                    
+                    // Sort by actual time
+                    return new Date(a.last_lap_time) - new Date(b.last_lap_time);
+                });
+                
+                document.getElementById(elementId).innerHTML = createTable(riders);
+            }
+        }
+
+        // Add input handler for quick entry
+        document.getElementById('quickLapNumber').addEventListener('input', async function(e) {
+            const value = e.target.value;
+            if (value.length === 2) {
+                // Auto submit after 2 digits
+                try {
+                    const response = await fetch('/api/lap', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ number: parseInt(value) })
+                    });
+
+                    if (response.status === 401) {
+                        window.location.href = '/';
+                        return;
+                    }
+
+                    const quickEntry = document.getElementById('quickLapNumber');
+                    
+                    if (response.ok) {
+                        quickEntry.classList.add('input-success');
+                        setTimeout(() => {
+                            quickEntry.classList.remove('input-success');
+                        }, 300);
+                        
+                        quickEntry.value = '';
+                        updateResults();
+                    } else if (response.status !== 429) { // Ignore 429 (too soon) errors
+                        const error = await response.json();
+                        quickEntry.classList.add('input-error');
+                        
+                        // Show error only for non-429 errors (like rider not found)
+                        const errorDiv = document.createElement('div');
+                        errorDiv.className = 'lap-error';
+                        errorDiv.textContent = error.error;
+                        quickEntry.parentElement.appendChild(errorDiv);
+                        
+                        setTimeout(() => {
+                            quickEntry.classList.remove('input-error');
+                            errorDiv.remove();
+                        }, 2000);
+                    }
+                } catch (error) {
+                    console.error('Error recording lap:', error);
+                }
+            }
+        });
+
+        // Initial load and auto-update
+        updateResults();
+        setInterval(updateResults, 3000);
+
+        // Focus on quick entry on load
+        document.getElementById('quickLapNumber').focus();
+        
+        // Keep focus on the input field
+        document.body.addEventListener('click', () => {
+            document.getElementById('quickLapNumber').focus();
+        });
+
+        // Voice Recognition Setup
+        let recognition = null;
+        let isListening = false;
+        let lastProcessedTime = 0;
+        const DEBOUNCE_TIME = 500; // Minimum time between same number (ms)
+
+        function setupVoiceRecognition() {
+            if (!('webkitSpeechRecognition' in window)) {
+                document.getElementById('voiceInputBtn').style.display = 'none';
+                return;
+            }
+
+            recognition = new webkitSpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                isListening = true;
+                document.getElementById('voiceInputBtn').classList.add('btn-danger');
+                document.getElementById('voiceStatus').classList.remove('d-none');
+            };
+
+            recognition.onend = () => {
+                if (isListening) {
+                    // Restart if it was still supposed to be listening
+                    recognition.start();
+                } else {
+                    document.getElementById('voiceInputBtn').classList.remove('btn-danger');
+                    document.getElementById('voiceStatus').classList.add('d-none');
+                }
+            };
+
+            recognition.onresult = (event) => {
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const transcript = event.results[i][0].transcript.trim();
+                    
+                    // Process each word separately for faster recognition
+                    const words = transcript.split(' ');
+                    words.forEach(word => {
+                        const number = parseSpokenNumber(word);
+                        if (number !== null) {
+                            const now = Date.now();
+                            // Only process if enough time has passed since last number
+                            if (now - lastProcessedTime >= DEBOUNCE_TIME) {
+                                processNumber(number);
+                                lastProcessedTime = now;
+                            }
+                        }
+                    });
+
+                    // Clear the recognition buffer if this result is final
+                    if (event.results[i].isFinal) {
+                        recognition.stop();
+                        recognition.start();
+                    }
+                }
+            };
+
+            recognition.onerror = (event) => {
+                console.error('Speech recognition error:', event.error);
+                if (event.error !== 'no-speech') {
+                    isListening = false;
+                    document.getElementById('voiceInputBtn').classList.remove('btn-danger');
+                    document.getElementById('voiceStatus').classList.add('d-none');
+                }
+            };
+        }
+
+        function processNumber(number) {
+            const quickLapNumber = document.getElementById('quickLapNumber');
+            quickLapNumber.value = number.toString().padStart(2, '0');
+            const inputEvent = new Event('input', { bubbles: true });
+            quickLapNumber.dispatchEvent(inputEvent);
+        }
+
+        function toggleVoiceInput() {
+            if (!recognition) {
+                setupVoiceRecognition();
+            }
+
+            if (isListening) {
+                isListening = false;
+                recognition.stop();
+            } else {
+                isListening = true;
+                recognition.start();
+            }
+        }
+
+        function parseSpokenNumber(transcript) {
+            // Convert word numbers to digits
+            const wordToNumber = {
+                'zero': 0, 'one': 1, 'two': 2, 'three': 3, 'four': 4,
+                'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9,
+                'ten': 10, 'eleven': 11, 'twelve': 12, 'thirteen': 13,
+                'fourteen': 14, 'fifteen': 15, 'sixteen': 16,
+                'seventeen': 17, 'eighteen': 18, 'nineteen': 19,
+                'twenty': 20, 'thirty': 30, 'forty': 40,
+                'fifty': 50, 'sixty': 60, 'seventy': 70,
+                'eighty': 80, 'ninety': 90
+            };
+
+            // Clean up the transcript
+            transcript = transcript.toLowerCase().trim();
+
+            // First try to parse as a direct number
+            const directNumber = parseInt(transcript.replace(/\D/g, ''));
+            if (!isNaN(directNumber) && directNumber >= 0 && directNumber <= 99) {
+                return directNumber;
+            }
+
+            // Handle single word numbers
+            if (wordToNumber.hasOwnProperty(transcript)) {
+                return wordToNumber[transcript];
+            }
+
+            // Handle compound numbers (e.g., "twenty three")
+            const words = transcript.split(' ');
+            if (words.length === 2) {
+                const tens = wordToNumber[words[0]];
+                const ones = wordToNumber[words[1]];
+                if (tens >= 20 && ones < 10) {
+                    return tens + ones;
+                }
+            }
+
+            return null;
+        }
+
+        // Initialize voice recognition on page load
+        setupVoiceRecognition();
+    </script>
+</body>
+</html> 

@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Race Timer Admin</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    <style>
+        /* Keyboard focus styles */
+        .table tr:focus-within {
+            background-color: #f8f9fa;
+        }
+        
+        .table tr.selected {
+            background-color: #e9ecef;
+        }
+
+        /* Keyboard shortcut hints */
+        .shortcut-hint {
+            font-size: 0.8rem;
+            color: #6c757d;
+            margin-left: 0.5rem;
+        }
+
+        /* Make datetime inputs more prominent when focused */
+        input[type="time"]:focus {
+            border-color: #0d6efd;
+            box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+        }
+
+        /* Dark theme for dropdowns */
+        .dropdown-menu {
+            background-color: #212529;
+            border: 2px solid #ffc107;
+        }
+
+        .dropdown-item {
+            color: #fff;
+        }
+
+        .dropdown-item:hover {
+            background-color: #343a40;
+            color: #fff;
+        }
+
+        /* Dark theme for select elements */
+        select.form-select {
+            background-color: #212529;
+            color: #fff;
+            border: 2px solid #ffc107;
+        }
+
+        select.form-select option {
+            background-color: #212529;
+            color: #fff;
+        }
+
+        /* Ensure all section headers have dark background */
+        .input-section {
+            background-color: #212529;
+            padding: 1.5rem;
+            border-radius: 0.375rem;
+            margin-bottom: 1rem;
+        }
+
+        /* Style for time inputs */
+        input[type="time"] {
+            font-family: monospace;
+        }
+
+        /* Remove AM/PM from time inputs */
+        input[type="time"]::-webkit-datetime-edit-ampm-field {
+            display: none;
+        }
+        input[type="time"]::-moz-datetime-edit-ampm-field {
+            display: none;
+        }
+        input[type="time"]::-ms-datetime-edit-ampm-field {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <!-- Top Navigation Bar -->
+    <nav class="navbar navbar-expand-lg sticky-top">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <i class="bi bi-stopwatch-fill me-2"></i>
+                Freewheel Bike
+            </a>
+            <div class="d-flex gap-2">
+                <a href="/" class="btn btn-outline-light">
+                    <i class="bi bi-clock me-1"></i>Timer
+                </a>
+                <a href="/riders" class="btn btn-outline-light">
+                    <i class="bi bi-people me-1"></i>Riders
+                </a>
+                <button class="btn btn-outline-danger" onclick="logout()">
+                    <i class="bi bi-box-arrow-right me-1"></i>Logout
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <!-- Quick Actions Bar -->
+        <div class="quick-actions mb-4">
+            <div class="d-flex gap-3 flex-wrap">
+                <button class="btn btn-outline-primary" onclick="showLapHistory()">
+                    <i class="bi bi-clock-history me-2"></i>View Lap History
+                </button>
+                <div class="dropdown">
+                    <button class="btn btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                        <i class="bi bi-download me-2"></i>Export Data
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-dark">
+                        <li><button class="dropdown-item" onclick="exportData('csv')">Export All (CSV)</button></li>
+                        <li><button class="dropdown-item" onclick="exportData('csv', '17 & under')">Export 17 & under (CSV)</button></li>
+                        <li><button class="dropdown-item" onclick="exportData('csv', 'Men\'s')">Export Men's (CSV)</button></li>
+                        <li><button class="dropdown-item" onclick="exportData('csv', 'Women\'s')">Export Women's (CSV)</button></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><button class="dropdown-item" onclick="exportData('pdf')">Export All (PDF)</button></li>
+                        <li><button class="dropdown-item" onclick="exportData('pdf', '17 & under')">Export 17 & under (PDF)</button></li>
+                        <li><button class="dropdown-item" onclick="exportData('pdf', 'Men\'s')">Export Men's (PDF)</button></li>
+                        <li><button class="dropdown-item" onclick="exportData('pdf', 'Women\'s')">Export Women's (PDF)</button></li>
+                    </ul>
+                </div>
+                <div class="dropdown">
+                    <button class="btn btn-outline-danger dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                        <i class="bi bi-trash me-2"></i>Clear Data
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-dark">
+                        <li><button class="dropdown-item text-danger" onclick="confirmClearData()">Clear All Data</button></li>
+                        <li><button class="dropdown-item" onclick="confirmClearData('17 & under')">Clear 17 & under</button></li>
+                        <li><button class="dropdown-item" onclick="confirmClearData('Men\'s')">Clear Men's</button></li>
+                        <li><button class="dropdown-item" onclick="confirmClearData('Women\'s')">Clear Women's</button></li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content Grid -->
+        <div class="row g-4">
+            <!-- Import Riders Section -->
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title mb-0">
+                            <i class="bi bi-file-earmark-arrow-up"></i>
+                            Import Riders
+                        </h3>
+                    </div>
+                    <div class="card-body">
+                        <form id="importForm" enctype="multipart/form-data">
+                            <div class="mb-3">
+                                <label class="form-label text-light">Upload CSV or Excel File</label>
+                                <div class="input-group">
+                                    <input type="file" 
+                                           class="form-control" 
+                                           id="riderFile" 
+                                           name="file"
+                                           accept=".csv,.xlsx,.xls" 
+                                           style="color: var(--text-color); background-color: var(--surface-color);"
+                                           required>
+                                    <button type="submit" class="btn btn-outline-primary">
+                                        <i class="bi bi-upload"></i> Import
+                                    </button>
+                                </div>
+                                <div class="form-text text-primary">
+                                    File must contain columns: NAME, CATEGORY, BIB
+                                </div>
+                            </div>
+                            <div class="form-check mb-3">
+                                <input type="checkbox" class="form-check-input" id="clearExisting" name="clear_existing">
+                                <label class="form-check-label text-light" for="clearExisting">
+                                    Clear existing riders before import
+                                </label>
+                            </div>
+                        </form>
+                        <div id="importResult" class="mt-3" style="display: none;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Add/Edit Rider Card -->
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title mb-0">
+                            <i class="bi bi-person-plus me-2"></i>Add/Edit Rider
+                            <span class="shortcut-hint">(Alt+E to focus)</span>
+                        </h3>
+                    </div>
+                    <div class="card-body">
+                        <form id="riderForm" class="mb-3">
+                            <input type="hidden" id="riderId">
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label text-light">Rider Number <span class="shortcut-hint">(Alt+N)</span></label>
+                                    <input type="number" class="form-control" id="riderNumber" required accesskey="n">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label text-light">Name</label>
+                                    <input type="text" class="form-control" id="riderName">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label text-light">Category</label>
+                                    <select class="form-select" id="riderCategory" required>
+                                        <option value="">Select Category</option>
+                                        <option value="17 & under">17 & under</option>
+                                        <option value="Men's">Men's</option>
+                                        <option value="Women's">Women's</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label text-light">Laps</label>
+                                    <input type="number" class="form-control" id="riderLaps" value="0" min="0">
+                                </div>
+                            </div>
+                            <div class="mt-3">
+                                <button type="submit" class="btn btn-outline-primary">
+                                    <i class="bi bi-save me-2"></i>Save Rider
+                                </button>
+                                <button type="button" class="btn btn-outline-danger" onclick="clearForm()">
+                                    <i class="bi bi-x-circle me-2"></i>Clear
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lap Management Section -->
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title mb-0">
+                            <i class="bi bi-stopwatch me-2"></i>Lap Management
+                            <span class="shortcut-hint">(Alt+L to add lap)</span>
+                        </h3>
+                    </div>
+                    <div class="card-body">
+                        <div id="lapManagementAlerts"></div>
+                        <div class="row g-4">
+                            <div class="col-md-6">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <h5 class="card-title mb-0">Add Missing Laps</h5>
+                                    </div>
+                                    <div class="card-body">
+                                        <form id="bulkLapForm" class="mb-3">
+                                            <div class="row g-3">
+                                                <div class="col-md-6">
+                                                    <label class="form-label text-light">Lap Number</label>
+                                                    <input type="number" class="form-control" id="bulkLapNumber" min="1" required>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <label class="form-label text-light">Time (HH:MM:SS)</label>
+                                                    <input type="text" class="form-control" id="bulkLapTime" 
+                                                           pattern="^([0-9]{2}):[0-5][0-9]:[0-5][0-9]$"
+                                                           placeholder="14:30:00" required>
+                                                </div>
+                                                <div class="col-12">
+                                                    <button type="submit" class="btn btn-outline-primary">
+                                                        <i class="bi bi-plus-lg me-2"></i>Add Lap
+                                                    </button>
+                                                    <small class="text-light ms-2">Time will be added for today</small>
+                                                </div>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="card">
+                                    <div class="card-header">
+                                        <h5 class="card-title mb-0">Lap History</h5>
+                                    </div>
+                                    <div class="card-body p-0">
+                                        <div class="table-responsive">
+                                            <table class="table mb-0">
+                                                <thead>
+                                                    <tr>
+                                                        <th style="width: 80px;">Lap #</th>
+                                                        <th>Time <span class="shortcut-hint">(Tab to edit, Enter to save)</span></th>
+                                                        <th>Recorded By</th>
+                                                        <th style="width: 100px;">Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="lapsList"></tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Search Section -->
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <h3 class="card-title mb-0">
+                                <i class="bi bi-search me-2"></i>Search Riders
+                            </h3>
+                            <div class="search-box">
+                                <div class="input-group">
+                                    <span class="input-group-text">
+                                        <i class="bi bi-search"></i>
+                                    </span>
+                                    <input type="text" class="form-control" id="searchInput" 
+                                           placeholder="Search by name or number">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Number</th>
+                                        <th>Name</th>
+                                        <th>Category</th>
+                                        <th>Laps</th>
+                                        <th>Last Lap</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="searchResults"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lap History Modal -->
+    <div class="modal fade" id="lapHistoryModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content bg-dark">
+                <div class="modal-header border-primary">
+                    <h5 class="modal-title">
+                        <i class="bi bi-clock-history me-2"></i>Lap History
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <select class="form-select" id="historyFilter">
+                            <option value="">All Records</option>
+                            <option value="current">My Records Only</option>
+                        </select>
+                    </div>
+                    <div id="lapHistoryContent"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Rider Modal -->
+    <div class="modal fade" id="editRiderModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="bi bi-pencil me-2"></i>Edit Rider
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="editRiderForm">
+                        <input type="hidden" id="editRiderId">
+                        <div class="mb-3">
+                            <label class="form-label text-light">Rider Number</label>
+                            <input type="number" class="form-control" id="editRiderNumber" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-light">Name</label>
+                            <input type="text" class="form-control" id="editRiderName">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-light">Category</label>
+                            <select class="form-select" id="editRiderCategory" required>
+                                <option value="">Select Category</option>
+                                <option value="17 & under">17 & under</option>
+                                <option value="Men's">Men's</option>
+                                <option value="Women's">Women's</option>
+                            </select>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-danger" onclick="deleteRider()">
+                        <i class="bi bi-trash me-2"></i>Delete
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-outline-primary" onclick="saveRider()">
+                        <i class="bi bi-save me-2"></i>Save Changes
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <script>
+        let currentRiderId = null;
+        let currentUserEmail = '';
+        const lapHistoryModal = new bootstrap.Modal(document.getElementById('lapHistoryModal'));
+        const editRiderModal = new bootstrap.Modal(document.getElementById('editRiderModal'));
+
+        // Load current user
+        async function loadCurrentUser() {
+            try {
+                const response = await fetch('/api/current-user');
+                const data = await response.json();
+                currentUserEmail = data.email;
+            } catch (error) {
+                console.error('Error loading user:', error);
+            }
+        }
+
+        // Logout
+        async function logout() {
+            try {
+                await fetch('/logout', { method: 'POST' });
+                window.location.href = '/';
+            } catch (error) {
+                console.error('Error logging out:', error);
+            }
+        }
+
+        // Import riders
+        document.getElementById('importForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            const fileInput = document.getElementById('riderFile');
+            const clearExisting = document.getElementById('clearExisting');
+            const resultDiv = document.getElementById('importResult');
+            
+            if (!fileInput.files[0]) {
+                showAlert('Please select a file to import', 'danger');
+                return;
+            }
+            
+            formData.append('file', fileInput.files[0]);
+            formData.append('clear_existing', clearExisting.checked);
+            
+            try {
+                const response = await fetch('/api/import-riders', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    let message = `<div class="alert alert-success">
+                        <i class="bi bi-check-circle-fill me-2"></i>
+                        ${result.message}
+                    </div>`;
+                    
+                    if (result.errors && result.errors.length > 0) {
+                        message += `<div class="alert alert-warning mt-3">
+                            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                            <strong>Warnings:</strong>
+                            <ul class="mb-0 mt-2">
+                                ${result.errors.map(error => `<li>${error}</li>`).join('')}
+                            </ul>
+                        </div>`;
+                    }
+                    
+                    resultDiv.innerHTML = message;
+                    resultDiv.style.display = 'block';
+                    
+                    // Clear file input and refresh riders list
+                    fileInput.value = '';
+                    loadRiders();
+                } else {
+                    throw new Error(result.error || 'Import failed');
+                }
+            } catch (error) {
+                showAlert(error.message, 'danger');
+            }
+        });
+
+        // Load and display riders
+        async function loadRiders() {
+            try {
+                const response = await fetch('/api/riders');
+                const riders = await response.json();
+                displaySearchResults(riders);
+            } catch (error) {
+                console.error('Error loading riders:', error);
+            }
+        }
+
+        // Format datetime for display
+        function formatDateTime(isoString) {
+            // Parse the ISO string and format in local timezone
+            const date = new Date(isoString);
+            const formatter = new Intl.DateTimeFormat('en-US', {
+                hour12: false,
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            return formatter.format(date);
+        }
+
+        // Format time input value - used for both display and input
+        function formatTimeForInput(isoString) {
+            // Parse the ISO string and format in local timezone
+            const date = new Date(isoString);
+            const formatter = new Intl.DateTimeFormat('en-US', {
+                hour12: false,
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            return formatter.format(date);
+        }
+
+        // Display search results with updated time format
+        function displaySearchResults(riders) {
+            const tbody = document.getElementById('searchResults');
+            tbody.innerHTML = riders.map(rider => `
+                <tr data-rider-id="${rider.id}" style="cursor: pointer;" onclick="selectRider(${rider.id})">
+                    <td>
+                        <input type="number" 
+                               class="form-control form-control-sm" 
+                               value="${rider.number}" 
+                               onchange="updateRiderField(${rider.id}, 'number', this.value)"
+                               onclick="event.stopPropagation()">
+                    </td>
+                    <td>
+                        <input type="text" 
+                               class="form-control form-control-sm" 
+                               value="${rider.name || ''}" 
+                               onchange="updateRiderField(${rider.id}, 'name', this.value)"
+                               onclick="event.stopPropagation()">
+                    </td>
+                    <td>
+                        <select class="form-select form-select-sm" 
+                                onchange="updateRiderField(${rider.id}, 'category', this.value)"
+                                onclick="event.stopPropagation()">
+                            <option value="17 & under" ${rider.category === '17 & under' ? 'selected' : ''}>17 & under</option>
+                            <option value="Men's" ${rider.category === "Men's" ? 'selected' : ''}>Men's</option>
+                            <option value="Women's" ${rider.category === "Women's" ? 'selected' : ''}>Women's</option>
+                        </select>
+                    </td>
+                    <td>${rider.laps}</td>
+                    <td>${rider.last_lap_time ? formatDateTime(rider.last_lap_time) : '-'}</td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteRider(${rider.id}); event.stopPropagation();">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Search functionality
+        document.getElementById('searchInput').addEventListener('input', async (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            const response = await fetch('/api/riders');
+            const riders = await response.json();
+            
+            const filtered = riders.filter(rider => 
+                (rider.name && rider.name.toLowerCase().includes(searchTerm)) ||
+                rider.number.toString().includes(searchTerm)
+            );
+            
+            displaySearchResults(filtered);
+        });
+
+        // Edit rider
+        async function editRider(riderJson) {
+            try {
+                const rider = typeof riderJson === 'string' ? JSON.parse(riderJson) : riderJson;
+                
+                // Populate the edit form
+                document.getElementById('editRiderId').value = rider.id;
+                document.getElementById('editRiderNumber').value = rider.number;
+                document.getElementById('editRiderName').value = rider.name || '';
+                document.getElementById('editRiderCategory').value = rider.category;
+                
+                // Show the modal
+                editRiderModal.show();
+            } catch (error) {
+                console.error('Error loading rider:', error);
+                showAlert('Error loading rider details', 'danger');
+            }
+        }
+
+        // Save rider changes
+        async function saveRider() {
+            const riderId = document.getElementById('editRiderId').value;
+            const formData = {
+                number: parseInt(document.getElementById('editRiderNumber').value),
+                name: document.getElementById('editRiderName').value,
+                category: document.getElementById('editRiderCategory').value
+            };
+
+            try {
+                const response = await fetch(`/api/riders/${riderId}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(formData)
+                });
+
+                if (response.ok) {
+                    showAlert('Rider updated successfully', 'success');
+                    editRiderModal.hide();
+                    loadRiders(); // Refresh the riders list
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Error updating rider', 'danger');
+                }
+            } catch (error) {
+                console.error('Error saving rider:', error);
+                showAlert('Error saving changes', 'danger');
+            }
+        }
+
+        // Delete rider function update
+        async function deleteRider() {
+            const riderId = document.getElementById('editRiderId').value;
+            if (!riderId || !confirm('Are you sure you want to delete this rider?')) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/riders/${riderId}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    showAlert('Rider deleted successfully', 'success');
+                    editRiderModal.hide();
+                    loadRiders(); // Refresh the riders list
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || 'Error deleting rider', 'danger');
+                }
+            } catch (error) {
+                console.error('Error deleting rider:', error);
+                showAlert('Error deleting rider', 'danger');
+            }
+        }
+
+        // Show lap history with updated time format
+        async function showLapHistory() {
+            const filter = document.getElementById('historyFilter').value;
+            try {
+                const url = filter === 'current' ? 
+                    `/api/lap-history?email=${encodeURIComponent(currentUserEmail)}` :
+                    '/api/lap-history';
+                
+                const response = await fetch(url);
+                const records = await response.json();
+                
+                const content = document.getElementById('lapHistoryContent');
+                if (records.length === 0) {
+                    content.innerHTML = '<p>No lap records found</p>';
+                    return;
+                }
+
+                content.innerHTML = `
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Rider</th>
+                                <th>Recorded By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${records.map(record => `
+                                <tr>
+                                    <td>${formatDateTime(record.timestamp)}</td>
+                                    <td>${record.rider_id}</td>
+                                    <td>${record.recorded_by}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                `;
+            } catch (error) {
+                console.error('Error loading lap history:', error);
+            }
+            
+            lapHistoryModal.show();
+        }
+
+        // Event listeners
+        document.getElementById('historyFilter').addEventListener('change', showLapHistory);
+
+        // Enhanced keyboard navigation
+        document.addEventListener('keydown', function(e) {
+            // Alt+E to focus rider number input
+            if (e.altKey && e.key.toLowerCase() === 'e') {
+                e.preventDefault();
+                document.getElementById('riderNumber').focus();
+            }
+            
+            // Escape key to clear form
+            if (e.key === 'Escape') {
+                clearForm();
+            }
+            
+            // Enter key to save when a datetime input is focused
+            if (e.key === 'Enter' && document.activeElement.type === 'datetime-local') {
+                e.preventDefault();
+                const lapId = document.activeElement.dataset.lapId;
+                if (lapId) {
+                    updateLapTime(lapId, document.activeElement.value);
+                }
+            }
+        });
+
+        // Enhanced search with keyboard support
+        document.getElementById('searchInput').addEventListener('keydown', function(e) {
+            const searchResults = document.getElementById('searchResults');
+            const rows = searchResults.querySelectorAll('tr');
+            let selectedIndex = Array.from(rows).findIndex(row => row.classList.contains('selected'));
+            
+            switch(e.key) {
+                case 'ArrowDown':
+                    e.preventDefault();
+                    if (selectedIndex < rows.length - 1) {
+                        rows[selectedIndex]?.classList.remove('selected');
+                        rows[selectedIndex + 1].classList.add('selected');
+                    }
+                    break;
+                case 'ArrowUp':
+                    e.preventDefault();
+                    if (selectedIndex > 0) {
+                        rows[selectedIndex]?.classList.remove('selected');
+                        rows[selectedIndex - 1].classList.add('selected');
+                    }
+                    break;
+                case 'Enter':
+                    e.preventDefault();
+                    if (selectedIndex >= 0) {
+                        const riderData = rows[selectedIndex].dataset.rider;
+                        if (riderData) {
+                            editRider(JSON.parse(riderData));
+                        }
+                    }
+                    break;
+            }
+        });
+
+        // Update the selectRider function to properly show lap management
+        function selectRider(riderId) {
+            currentRiderId = riderId;
+            // Highlight the selected row
+            const rows = document.querySelectorAll('#searchResults tr');
+            rows.forEach(row => row.classList.remove('selected'));
+            document.querySelector(`tr[data-rider-id="${riderId}"]`).classList.add('selected');
+            
+            // Load and display the rider's laps
+            loadRiderLaps(riderId);
+        }
+
+        // Clear form
+        function clearForm() {
+            currentRiderId = null;
+            document.getElementById('riderForm').reset();
+            document.getElementById('deleteBtn').style.display = 'none';
+            document.getElementById('formStatus').style.display = 'none';
+            document.getElementById('lapManagement').style.display = 'none';
+        }
+
+        // Handle form submission
+        document.getElementById('riderForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = {
+                number: parseInt(document.getElementById('riderNumber').value),
+                name: document.getElementById('riderName').value,
+                category: document.getElementById('riderCategory').value,
+                laps: parseInt(document.getElementById('riderLaps').value),
+                last_lap_time: document.getElementById('riderLastLap').value || null
+            };
+
+            try {
+                const url = currentRiderId ? 
+                    `/api/riders/${currentRiderId}` : 
+                    '/api/riders';
+                
+                const response = await fetch(url, {
+                    method: currentRiderId ? 'PUT' : 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(formData)
+                });
+
+                const result = await response.json();
+                const statusDiv = document.getElementById('formStatus');
+                
+                if (response.ok) {
+                    statusDiv.className = 'alert alert-success';
+                    statusDiv.textContent = 'Rider saved successfully';
+                    loadRiders();
+                } else {
+                    statusDiv.className = 'alert alert-danger';
+                    statusDiv.textContent = result.error || 'Error saving rider';
+                }
+                statusDiv.style.display = 'block';
+            } catch (error) {
+                console.error('Error saving rider:', error);
+            }
+        });
+
+        // Delete rider
+        async function deleteRider() {
+            if (!currentRiderId || !confirm('Are you sure you want to delete this rider?')) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/riders/${currentRiderId}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    clearForm();
+                    loadRiders();
+                    const statusDiv = document.getElementById('formStatus');
+                    statusDiv.className = 'alert alert-success';
+                    statusDiv.textContent = 'Rider deleted successfully';
+                    statusDiv.style.display = 'block';
+                }
+            } catch (error) {
+                console.error('Error deleting rider:', error);
+            }
+        }
+
+        // Export data function update
+        async function exportData(format = 'csv', category = null) {
+            try {
+                const apiUrl = category ? 
+                    `/api/export?category=${encodeURIComponent(category)}` :
+                    '/api/export';
+                
+                const response = await fetch(apiUrl);
+                const data = await response.json();
+
+                if (format === 'csv') {
+                    exportToCSV(data, category);
+                } else {
+                    exportToPDF(data, category);
+                }
+            } catch (error) {
+                showAlert('Error exporting data', 'danger');
+            }
+        }
+
+        function exportToCSV(data, category) {
+            const headers = ['Position', 'Number', 'Name', 'Category', 'Laps', 'Last Lap Time'];
+            const csvContent = [
+                headers.join(','),
+                ...data.map((rider, index) => [
+                    `${index + 1}${getOrdinalSuffix(index + 1)}`,
+                    rider.number,
+                    rider.name || '',
+                    rider.category,
+                    rider.laps,
+                    rider.last_lap_time || ''
+                ].join(','))
+            ].join('\n');
+
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const downloadUrl = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = downloadUrl;
+            a.download = `race-data${category ? '-' + category.toLowerCase() : ''}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(downloadUrl);
+        }
+
+        function exportToPDF(data, category) {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+
+            // Add title and date
+            doc.setFontSize(16);
+            doc.text('Race Results', 14, 15);
+            doc.setFontSize(12);
+            doc.text(new Date().toLocaleDateString(), 14, 22);
+
+            let startY = 25;
+            const categories = category ? [category] : ['17 & under', "Men's", "Women's"];
+
+            // Process each category
+            categories.forEach((cat, index) => {
+                // Filter riders for this category
+                const categoryRiders = data.filter(rider => rider.category === cat);
+
+                // Sort riders within category
+                categoryRiders.sort((a, b) => {
+                    if (b.laps !== a.laps) {
+                        return b.laps - a.laps;
+                    }
+                    if (!a.last_lap_time && !b.last_lap_time) return 0;
+                    if (!a.last_lap_time) return 1;
+                    if (!b.last_lap_time) return -1;
+                    return new Date(a.last_lap_time) - new Date(b.last_lap_time);
+                });
+
+                // Add category header
+                if (index > 0) {
+                    startY = doc.lastAutoTable.finalY + 15;
+                }
+                doc.setFontSize(14);
+                doc.text(cat, 14, startY);
+
+                // Prepare table data for this category
+                const headers = [['Position', 'Number', 'Name', 'Laps', 'Last Lap']];
+                const rows = categoryRiders.map((rider, index) => [
+                    `${index + 1}${getOrdinalSuffix(index + 1)}`,
+                    rider.number,
+                    rider.name || '-',
+                    rider.laps,
+                    rider.last_lap_time ? 
+                        new Date(rider.last_lap_time).toLocaleTimeString('en-US', {
+                            hour12: false,
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                            timeZone: 'America/Chicago'
+                        }) : '-'
+                ]);
+
+                // Generate table for this category
+                doc.autoTable({
+                    head: headers,
+                    body: rows,
+                    startY: startY + 5,
+                    theme: 'grid',
+                    styles: {
+                        fontSize: 10,
+                        cellPadding: 3,
+                    },
+                    headStyles: {
+                        fillColor: [33, 37, 41],
+                        textColor: [255, 255, 255]
+                    },
+                    alternateRowStyles: {
+                        fillColor: [245, 245, 245]
+                    },
+                    columnStyles: {
+                        0: { cellWidth: 30 }, // Position
+                        1: { cellWidth: 30 }, // Number
+                        2: { cellWidth: 'auto' }, // Name
+                        3: { cellWidth: 25 }, // Laps
+                        4: { cellWidth: 40 }  // Last Lap
+                    }
+                });
+            });
+
+            // Save PDF
+            doc.save(`race-results${category ? '-' + category.toLowerCase() : ''}.pdf`);
+        }
+
+        function getOrdinalSuffix(i) {
+            const j = i % 10,
+                  k = i % 100;
+            if (j == 1 && k != 11) {
+                return "st";
+            }
+            if (j == 2 && k != 12) {
+                return "nd";
+            }
+            if (j == 3 && k != 13) {
+                return "rd";
+            }
+            return "th";
+        }
+
+        // Clear data
+        async function confirmClearData(category = null) {
+            const message = category ? 
+                `Are you sure you want to clear all ${category} category data?` :
+                'Are you sure you want to clear ALL race data?';
+            
+            if (confirm(message)) {
+                try {
+                    const response = await fetch('/api/clear-data', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ category: category })
+                    });
+                    
+                    if (response.ok) {
+                        alert('Data cleared successfully');
+                        loadRiders();
+                    } else {
+                        const error = await response.json();
+                        alert(error.error || 'Error clearing data');
+                    }
+                } catch (error) {
+                    alert('Error clearing data');
+                }
+            }
+        }
+
+        // Add function to show alerts
+        function showAlert(message, type = 'success', target = 'main') {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+            alertDiv.innerHTML = `
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+            
+            let container;
+            if (target === 'lap') {
+                container = document.getElementById('lapManagementAlerts');
+            } else {
+                container = document.querySelector('.container');
+            }
+            
+            container.insertBefore(alertDiv, container.firstChild);
+            
+            // Auto-dismiss after 5 seconds
+            setTimeout(() => {
+                alertDiv.remove();
+            }, 5000);
+        }
+
+        // Add bulk lap form handler
+        document.getElementById('bulkLapForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            if (!currentRiderId) {
+                showAlert('Please select a rider first', 'warning');
+                return;
+            }
+
+            const lapNumber = document.getElementById('bulkLapNumber').value;
+            const lapTime = document.getElementById('bulkLapTime').value;
+
+            try {
+                // Create a date object for today with the specified time
+                const [hours, minutes, seconds] = lapTime.split(':').map(Number);
+                const now = new Date();
+                const timestamp = new Date(Date.UTC(
+                    now.getFullYear(),
+                    now.getMonth(),
+                    now.getDate(),
+                    hours,
+                    minutes,
+                    seconds
+                ));
+
+                const response = await fetch(`/api/riders/${currentRiderId}/laps`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        lap_number: parseInt(lapNumber),
+                        timestamp: timestamp.toISOString()
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to add lap');
+                }
+
+                // Clear form and refresh laps
+                this.reset();
+                loadRiderLaps(currentRiderId);
+                showAlert('Lap added successfully');
+            } catch (error) {
+                console.error('Error adding lap:', error);
+                showAlert('Error adding lap', 'danger');
+            }
+        });
+
+        // Load rider's laps
+        async function loadRiderLaps(riderId) {
+            try {
+                const response = await fetch(`/api/riders/${riderId}/laps`);
+                const laps = await response.json();
+                
+                const tbody = document.getElementById('lapsList');
+                tbody.innerHTML = laps.map(lap => `
+                    <tr>
+                        <td>
+                            <input type="number" 
+                                   class="form-control form-control-sm"
+                                   value="${lap.lap_number}"
+                                   min="1"
+                                   id="lapNumber_${lap.id}"
+                                   style="width: 70px;">
+                        </td>
+                        <td>
+                            <input type="text" 
+                                   class="form-control form-control-sm" 
+                                   value="${formatDateTime(lap.timestamp)}"
+                                   id="lapTime_${lap.id}"
+                                   pattern="^([0-9]{2}):([0-5][0-9]):([0-5][0-9])$"
+                                   title="Time format: HH:MM:SS">
+                        </td>
+                        <td>${lap.recorded_by}</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary me-1" onclick="saveLapChanges(${lap.id})">
+                                <i class="bi bi-save"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="deleteLap(${lap.id})">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (error) {
+                console.error('Error loading laps:', error);
+                showAlert('Error loading lap data', 'danger');
+            }
+        }
+
+        // Add function to save lap changes
+        async function saveLapChanges(lapId) {
+            try {
+                const newNumber = document.getElementById(`lapNumber_${lapId}`).value;
+                const newTime = document.getElementById(`lapTime_${lapId}`).value;
+
+                // Validate number
+                const number = parseInt(newNumber);
+                if (isNaN(number) || number < 1) {
+                    showAlert('Invalid lap number. Must be a positive number.', 'danger', 'lap');
+                    return;
+                }
+
+                // Validate time format
+                if (!/^([0-9]{2}):([0-5][0-9]):([0-5][0-9])$/.test(newTime)) {
+                    showAlert('Invalid time format. Use HH:MM:SS', 'danger', 'lap');
+                    return;
+                }
+
+                // Create a date object for today with the new time
+                const [hours, minutes, seconds] = newTime.split(':').map(Number);
+                const now = new Date();
+                const timestamp = new Date(Date.UTC(
+                    now.getFullYear(),
+                    now.getMonth(),
+                    now.getDate(),
+                    hours,
+                    minutes,
+                    seconds
+                ));
+
+                const response = await fetch(`/api/laps/${lapId}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        lap_number: number,
+                        timestamp: timestamp.toISOString()
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to update lap');
+                }
+
+                showAlert('Lap updated successfully', 'success', 'lap');
+                
+                // Refresh the lap display
+                if (currentRiderId) {
+                    loadRiderLaps(currentRiderId);
+                }
+            } catch (error) {
+                console.error('Error updating lap:', error);
+                showAlert('Error updating lap', 'danger', 'lap');
+            }
+        }
+
+        // Add function to delete lap
+        async function deleteLap(lapId) {
+            if (!confirm('Are you sure you want to delete this lap?')) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/laps/${lapId}`, {
+                    method: 'DELETE'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Failed to delete lap');
+                }
+
+                showAlert('Lap deleted successfully', 'success', 'lap');
+
+                // Refresh the lap display
+                if (currentRiderId) {
+                    loadRiderLaps(currentRiderId);
+                }
+            } catch (error) {
+                console.error('Error deleting lap:', error);
+                showAlert('Error deleting lap', 'danger', 'lap');
+            }
+        }
+
+        // Add function to update rider fields
+        async function updateRiderField(riderId, field, value) {
+            try {
+                // For number field, ensure it's a valid integer
+                if (field === 'number') {
+                    value = parseInt(value);
+                    if (isNaN(value) || value < 0 || value > 99) {
+                        showAlert('Invalid rider number. Must be between 0 and 99.', 'danger');
+                        loadRiders(); // Reload to reset the invalid input
+                        return;
+                    }
+                }
+
+                const response = await fetch(`/api/riders/${riderId}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        [field]: value
+                    })
+                });
+
+                if (response.ok) {
+                    showAlert(`Rider ${field} updated successfully`, 'success');
+                    loadRiders(); // Refresh the list to ensure consistency
+                } else {
+                    const error = await response.json();
+                    showAlert(error.error || `Error updating rider ${field}`, 'danger');
+                    loadRiders(); // Reload to reset the invalid input
+                }
+            } catch (error) {
+                console.error('Error updating rider:', error);
+                showAlert('Error saving changes', 'danger');
+                loadRiders(); // Reload to reset the invalid input
+            }
+        }
+
+        // Initial load
+        loadCurrentUser();
+        loadRiders();
+    </script>
+</body>
+</html> 
